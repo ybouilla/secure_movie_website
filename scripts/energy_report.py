@@ -21,6 +21,7 @@ of the same job and to spot a regression; not an absolute figure for a server.
 """
 import argparse
 import json
+import os
 import sys
 
 
@@ -76,18 +77,34 @@ def report(measured, idle, phases):
     return "\n".join(lines) + "\n"
 
 
+def write_badge(path, measured, phases):
+    """https://shields.io/badges/endpoint-badge: the figure of the last load phase."""
+    message, color = "no data", "lightgrey"
+    if phases and phases[-1][1]:
+        label, requests = phases[-1]
+        message, color = f"{1000 * measured[label][0] / requests:.1f} mJ", "blue"
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as out:
+        json.dump({"schemaVersion": 1, "label": "est. energy per request", "message": message, "color": color}, out)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Energy per request from Eco CI measurements.")
     parser.add_argument("--data", default="/tmp/eco-ci/lap-data.json", help="Eco CI's JSON file of measurements")
     parser.add_argument("--idle", help="label of the phase without load")
     parser.add_argument("--phase", action="append", default=[], help='"label=requests": a load phase')
     parser.add_argument("--output", default="energy-summary.md")
+    parser.add_argument("--badge", help="also write a shields.io badge file: energy per request of the last --phase")
     args = parser.parse_args()
 
-    text = report(read_measurements(args.data), args.idle, [parse_phase(p) for p in args.phase])
+    measured = read_measurements(args.data)
+    phases = [parse_phase(p) for p in args.phase]
+    text = report(measured, args.idle, phases)
     print(text)
     with open(args.output, "w", encoding="utf-8") as out:
         out.write(text)
+    if args.badge:
+        write_badge(args.badge, measured, phases)
 
 
 if __name__ == "__main__":
