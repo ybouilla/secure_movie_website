@@ -850,6 +850,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lighthouse-reports
+          include-hidden-files: true   # without it, the .lighthouseci folder is left out
           path: |
             .lighthouseci
             lighthouse-summary.md
@@ -879,6 +880,17 @@ jobs:
         run: |
           echo "A Lighthouse check of frontend/lighthouserc.json failed: see the report above."
           exit 1
+
+      - name: Generate badge data
+        if: always()
+        run: node scripts/badges.js
+
+      - name: Hand the badge data to publish-badges
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badges-lighthouse
+          path: badge-data
 
       - name: Logs on failure
         if: failure()
@@ -1191,10 +1203,17 @@ jobs:
         run: |
           count() { python3 -c "import csv,sys; print(next(r for r in csv.DictReader(open(sys.argv[1])) if r['Name']=='Aggregated')['Request Count'])" "$1"; }
           python3 scripts/energy_report.py --data /tmp/eco-ci/lap-data.json --output energy-summary.md \
+            --badge badge-data/energy.json \
             --idle "idle 30 s" \
             --phase "load, nginx cache bypassed=$(count nocache_stats.csv)" \
             --phase "load, caches on=$(count cached_stats.csv)"
           cat energy-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the badge data to publish-badges
+        uses: actions/upload-artifact@v4
+        with:
+          name: badges-energy
+          path: badge-data
 
       - name: Logs on failure
         if: failure()
@@ -1203,3 +1222,97 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose down -v
+
+  latency-test:
+    # The figures of the README badges: the same Locust load with the nginx cache bypassed, then on.
+    # The app's own caches are on in both runs, after a warm-up. scripts/latency_badges.py compares them.
+    runs-on: ubuntu-24.04
+    env:
+      # load test from a single address that skips nginx's cache: relax the default protections
+      ALLOW_CACHE_BYPASS: "1"
+      API_RATE_LIMIT: 100000r/s
+      API_RATE_BURST: "100000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: ".python-version"
+
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b
+        with:
+          version: "0.11.28"
+
+      - name: Install the load-test tool
+        run: |
+          uv venv --python 3.12
+          uv pip install locust
+
+      - name: Start the stack
+        run: docker compose up -d --build --wait
+
+      - name: Warm up (not measured)
+        env:
+          NO_CACHE: 1
+        run: |
+          uv run locust -f backend/performance/locustfile.py --host=http://localhost:5000 \
+            --headless -u 50 -t 20s
+
+      - name: Load, nginx cache bypassed
+        env:
+          NO_CACHE: 1
+        run: |
+          uv run locust -f backend/performance/locustfile.py --host=http://localhost:5000 \
+            --headless -u 50 -t 1m --csv=bypassed
+
+      - name: Load, nginx cache on
+        run: |
+          uv run locust -f backend/performance/locustfile.py --host=http://localhost:5000 \
+            --headless -u 50 -t 1m --csv=cached
+
+      - name: Compare, and write the badge data
+        run: |
+          set -o pipefail
+          python scripts/latency_badges.py --bypassed bypassed --cached cached --output badge-data \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the badge data to publish-badges
+        uses: actions/upload-artifact@v4
+        with:
+          name: badges-latency
+          path: badge-data
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=60
+
+      - name: Clean up
+        if: always()
+        run: docker compose down -v
+
+  publish-badges:
+    # Writes the JSON files read by the README badges to the "badges" branch. The only job allowed to
+    # write to the repository, and only for pushes to master. A badge whose job produced nothing keeps
+    # its previous value (keep_files).
+    needs: [lighthouse-test, energy-test, latency-test]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Collect the badge data
+        uses: actions/download-artifact@v4
+        with:
+          pattern: badges-*
+          path: badge-data
+          merge-multiple: true
+
+      - name: Publish to the badges branch
+        if: hashFiles('badge-data/*.json') != ''
+        # pinned to a commit: this action receives a token that can write to the repository
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: badges
+          publish_dir: ./badge-data
+          keep_files: true

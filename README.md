@@ -1,6 +1,25 @@
 # Project – Visualisation d’une base de données de films
 
+
+[![Tests](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml/badge.svg?branch=master)](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml?query=branch%3Amaster)
+[![Performance](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fybouilla%2Fsecure_movie_website%2Fbadges%2Fperformance.json)](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml?query=branch%3Amaster)
+[![Estimated energy per request](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fybouilla%2Fsecure_movie_website%2Fbadges%2Fenergy.json)](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml?query=branch%3Amaster)
+
+
 ## Goal: 
+A movie explorer built on a simple CSV dataset, used as a showcase of production-grade web engineering.
+
+The dataset is small and static on purpose: the goal is to show how the same app would be built to scale and stay secure in production.
+It includes load-balanced replicas, multi-level caching, an optional PostgreSQL warehouse with automatic fallback,
+container hardening (non-root, read-only, rootless Podman, optional gVisor) and a CI covering
+tests, load, performance and energy use.
+
+**Key results:**
+
+[![p95 latency in CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fybouilla%2Fsecure_movie_website%2Fbadges%2Fp95.json)](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml?query=branch%3Amaster)
+[![Effect of the nginx cache on p95 latency](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fybouilla%2Fsecure_movie_website%2Fbadges%2Fcache.json)](https://github.com/ybouilla/secure_movie_website/actions/workflows/build_test.yml?query=branch%3Amaster)
+
+Measured by the `latency-test` job with 50 simulated users, load generator and stack on the same CI machine: useful to compare runs, not the latency of a real deployment. The cache badge reads "without → with" the nginx cache. Front end: `main.js` went from 5.9 MB to 654 KB (minified).
 
 Here is a short illustration of the rendered page.
 
