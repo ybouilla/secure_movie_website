@@ -2,7 +2,7 @@
 
 CI CD mainly executes unit tests, as well as end to end tests using differents setups and environments, and for stress tests. 
 
-`.github/workflows/build_test.yml` runs on every push and pull request to `dev` and `master`. It has 17 jobs with no dependency between them, so they all start at the same time (some run on several operating systems).
+`.github/workflows/build_test.yml` runs on every push and pull request to `dev` and `master`. It has 19 jobs; apart from `publish-badges`, which waits for three of them, there is no dependency between them, so they start at the same time (some run on several operating systems).
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,7 @@ flowchart LR
         pt["podman-test<br/>rootless Podman, non-blocking"]
         gv["gvisor-test<br/>gVisor sandbox, non-blocking,<br/>cost of the isolation"]
         en["energy-test<br/>Eco CI: estimated energy,<br/>per request, non-blocking"]
+        la["latency-test<br/>p95 latency, with and<br/>without the nginx cache"]
     end
 
     subgraph perf["Load tests with Locust"]
@@ -60,6 +61,8 @@ flowchart LR
 | `podman-test` | the stack on rootless Podman: it starts, the API answers, nginx's cache and memcached work, the containers do not run as root | a step fails (the job does not block the others yet: `continue-on-error`) |
 | `gvisor-test` | installs gVisor, checks that a throw-away container sees gVisor's kernel version and not the host's, then load-tests the plain stack and the stack started with `docker-compose.gvisor.yml` (`app`, `nginx`, `memcached` in the sandbox, runtime `runsc-hostnet`), checks that they really run in it (runtime, and a kernel version that is not the host's) and still work (API, nginx and in-process caches). The job summary compares requests per second and latency of the two | a step fails or a Locust request fails (non-blocking while the job is new: `continue-on-error`) |
 | `energy-test` | starts the stack, then uses [Eco CI](https://github.com/green-coding-solutions/eco-ci-energy-estimation) to estimate the energy of the runner in three phases: 30 s idle, 40 s of Locust load with the nginx cache bypassed, 40 s with the caches on. `scripts/energy_report.py` reads Eco CI's JSON measurements and adds the energy per request, with and without the share of the idle stack. Nothing is sent outside GitHub (`send-data: false`) | a step fails, or a measurement is missing under the expected label (non-blocking while the job is new: `continue-on-error`) |
+| `latency-test` | after a warm-up, 1 min of Locust (50 users) with the nginx cache bypassed, then 1 min with it on; `scripts/latency_badges.py` puts both in the job summary and writes the latency badges | a step fails or a Locust request fails |
+| `publish-badges` | on a push to `master` only, after `lighthouse-test`, `energy-test` and `latency-test`: writes the JSON files behind the README badges (Lighthouse scores, estimated energy per request with the caches on, measured by `energy-test` alone, p95 latency and the effect of the nginx cache) to the `badges` branch. The only job with write access to the repository | the publication fails |
 | `etl-test` | PostgreSQL as a service container: loader tests, then the pipeline twice (load `raw.movies`, then `dbt build` with its tests), then the website's data source tests (`backend/tests/test_store.py`: the PostgreSQL store must give the same answers as the CSV store, query by query), then checks on the warehouse | a test, a dbt model or a dbt test fails |
 | `lighthouse-test` | the whole stack with `docker compose`, then Lighthouse CI 3 times on the home page (`frontend/lighthouserc.json`). The report (scores, timings, downloads, failing accessibility checks, biggest savings) goes to the job summary, to the `lighthouse-reports` artifact and, on pull requests, to a comment (not for forks) | the JavaScript downloaded exceeds 270 KB (scores and timings are only warnings) |
 | `local-cache-test` | memcached installed with `apt` and started by `scripts/localcache.sh` (no Docker), the app run locally with 2 gunicorn workers: the same URL 16 times must give one `miss` and answers from `memcached`, and `stats` must show cached items | a step fails, or no answer comes from memcached |
