@@ -7,7 +7,7 @@ dependencies = []
 [dependency-groups]
 dev = [
     "ruff",
-    "pytest",
+    "pre-commit>=4.7.0",
 ]
 
 [tool.ruff]
@@ -16,22 +16,10 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# E501 (line too long) is left to the formatter, which wraps the code; the long comments and
+# explanatory strings of this project are kept as they are
+ignore = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
-
-[tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
-
-[tool.ruff.format]
-quote-style = "double"
-
-[dependency-groups]
-dev = [
-    "pre-commit>=4.7.0",
-]
