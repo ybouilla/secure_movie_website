@@ -441,6 +441,15 @@ GROUP BY d.decade ORDER BY d.decade;
 
 Tests: the dbt tests run as part of `dbt build`; the loader has `pytest etl/tests` (its database test runs only if `TEST_DATABASE_URL` points to a PostgreSQL database that may be overwritten). CI job `etl-test` runs both against a PostgreSQL container, running the pipeline twice.
 
+## Tooling
+
++ Add `ruff` to your git as pre-commit hook:  
+`uv add --dev pre-commit`
+`uv run pre-commit install`
++ Add `Biome` to your git as pre-commit hook
+`npm install --save-dev @biomejs/biome husky lint-staged`
+npx husky init
+npx lint-staged
 ## Possible improvements:
 
 **Regarding architecture**:
