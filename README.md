@@ -447,8 +447,9 @@ Tests: the dbt tests run as part of `dbt build`; the loader has `pytest etl/test
 `uv add --dev pre-commit`
 `uv run pre-commit install`
 + Add `Biome` to your git as pre-commit hook
-`npm install --save-dev --save-exact @biomejs/biome`
-
+`npm install --save-dev @biomejs/biome husky lint-staged`
+npx husky init
+npx lint-staged
 ## Possible improvements:
 
 **Regarding architecture**:

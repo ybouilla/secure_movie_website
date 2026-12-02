@@ -1,5 +1,5 @@
 
-name: CI
+name: pre_commit_hooks
 
 on:
   push:
@@ -33,3 +33,28 @@ jobs:
       - name: Ruff format
         run: uv run ruff format --check .
 
+  frontend:
+    name: Backend - Python
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+    - name: Checkout
+          uses: actions/checkout@v4
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Biome CI
+      run: npm run lint:ci
+
+    - name: Build
+      run: npm run build
