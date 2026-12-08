@@ -4,6 +4,7 @@ Anything a client can send is checked here, before a data store sees it: a bad v
 400 answer that says what is wrong, instead of a crash (500) or an expensive query.
 Parameters the API does not know are ignored.
 """
+
 import math
 import re
 
@@ -32,7 +33,7 @@ def _integer(args, name, default, low, high):
 def _text(value, name, max_length):
     if len(value) > max_length:
         raise BadRequest(f"'{name}' is longer than {max_length} characters")
-    if any(ord(c) < 32 or ord(c) == 127 for c in value):      # PostgreSQL refuses a NUL byte, for one
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):  # PostgreSQL refuses a NUL byte, for one
         raise BadRequest(f"'{name}' contains control characters")
     return value
 
@@ -45,7 +46,7 @@ def _score(args):
         score = float(text)
     except ValueError:
         score = math.nan
-    if not 0 <= score <= 10:                                   # false for nan and inf too
+    if not 0 <= score <= 10:  # false for nan and inf too
         raise BadRequest("'score' must be a number from 0 to 10")
     return score
 
@@ -55,8 +56,14 @@ def parse_dates(args):
     dates = args.getlist("dates")
     if not dates:
         return ()
-    if len(dates) != 2 or not all(re.fullmatch(r"[0-9]{4}", d) for d in dates) or int(dates[0]) > int(dates[1]):
-        raise BadRequest("'dates' must be given twice, as two years in order: dates=1990&dates=2000")
+    if (
+        len(dates) != 2
+        or not all(re.fullmatch(r"[0-9]{4}", d) for d in dates)
+        or int(dates[0]) > int(dates[1])
+    ):
+        raise BadRequest(
+            "'dates' must be given twice, as two years in order: dates=1990&dates=2000"
+        )
     return tuple(dates)
 
 
@@ -74,7 +81,7 @@ def parse_movie_query(args):
     if not re.fullmatch(r"[A-Za-z-]{0,10}", language):
         raise BadRequest("'lang' must be a language code such as 'en'")
 
-    order_by = args.get("order_by") or None                    # empty: the front end's "no sorting"
+    order_by = args.get("order_by") or None  # empty: the front end's "no sorting"
     if order_by is not None and order_by not in SORT_FIELDS:
         raise BadRequest(f"'order_by' must be one of: {', '.join(SORT_FIELDS)}")
     order_desc = args.get("order_desc") or "asc"
@@ -85,7 +92,9 @@ def parse_movie_query(args):
         start,
         end,
         _text(args.get("title", ""), "title", MAX_TITLE_LENGTH),
-        tuple(sorted(_text(g, "genre", MAX_GENRE_LENGTH) for g in genres)),  # "any of": order is irrelevant
+        tuple(
+            sorted(_text(g, "genre", MAX_GENRE_LENGTH) for g in genres)
+        ),  # "any of": order is irrelevant
         language,
         _score(args),
         parse_dates(args),
