@@ -12,12 +12,12 @@ from backend.cache import build_cache
 from backend.params import BadRequest, parse_dates, parse_movie_query
 from backend.store import DataSourceError, build_store
 
-BUILD_DIR = os.path.join('..', 'frontend', 'build')
-app = Flask(__name__, static_folder=BUILD_DIR, static_url_path='/')
+BUILD_DIR = os.path.join("..", "frontend", "build")
+app = Flask(__name__, static_folder=BUILD_DIR, static_url_path="/")
 CORS(app)
 
 app.config.from_prefixed_env()
-app.static_folder = app.config.get('FRONTEND_PATH', BUILD_DIR)
+app.static_folder = app.config.get("FRONTEND_PATH", BUILD_DIR)
 
 # Pages of at most this many movies are cached; bigger answers (the statistics page's
 # 500 movies) are not, to keep the memory used by the cache bounded.
@@ -50,8 +50,11 @@ def _answer(source, kind, args, method, cacheable=True):
     """Answer 201 with the JSON of source.<method>(*args), through the two-level cache when `cacheable`.
     X-App-Cache says where the body came from (memory, memcached or miss), X-Data-Source which store."""
     if cacheable:
+
         def render():
-            return app.json.response(getattr(source, method)(*args)).get_data()   # same bytes as jsonify(...)
+            return app.json.response(
+                getattr(source, method)(*args)
+            ).get_data()  # same bytes as jsonify(...)
 
         key = _cache.key(f"{kind}-{source.name}-{source.version()}", args)
         body, layer = _cache.get_or_compute(key, render)
@@ -69,7 +72,7 @@ def bad_request(error):
     return jsonify({"message": str(error)}), 400
 
 
-@app.route('/allmovies', methods=['GET'])
+@app.route("/allmovies", methods=["GET"])
 def serve_movies():
     """
     Return a paginated list of movies with optional filtering and sorting.
@@ -89,16 +92,22 @@ def serve_movies():
         JSON response containing matching movies, total count,
         available genres, dataset minimum year, and metric maxima.
     """
-    n_start, n_end, *filters = parse_movie_query(request.args)   # before any data is read
+    n_start, n_end, *filters = parse_movie_query(request.args)  # before any data is read
 
     def handler(source):
         args = (n_start, min(n_end, source.total() + 1), *filters)
-        return _answer(source, "allmovies", args, "query_movies", cacheable=args[1] - n_start <= MAX_CACHED_PAGE_SIZE)
+        return _answer(
+            source,
+            "allmovies",
+            args,
+            "query_movies",
+            cacheable=args[1] - n_start <= MAX_CACHED_PAGE_SIZE,
+        )
 
     return _with_source(handler)
 
 
-@app.route('/statistics', methods=['GET'])
+@app.route("/statistics", methods=["GET"])
 def serve_stats():
     # tests : curl http://127.0.0.1:5000/statistics
     # curl "http://127.0.0.1:5000/statistics?dates=1990&dates=2020"
@@ -106,10 +115,10 @@ def serve_stats():
     return _with_source(lambda source: _answer(source, "statistics", (dates,), "statistics"))
 
 
-@app.route('/')
+@app.route("/")
 def index():
-    return app.send_static_file('index.html')
+    return app.send_static_file("index.html")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     app.run()
