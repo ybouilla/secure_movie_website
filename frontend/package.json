@@ -41,6 +41,7 @@
     "test:e2e": "playwright test",
     "eject": "react-scripts eject",
     "lint": "biome check .",
+    "lint:ci": "biome ci .",
     "format": "biome check --write .",
     "prepare": "husky"
   },
