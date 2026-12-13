@@ -1,7 +1,7 @@
 import os
 import random
 
-from locust import HttpUser, task, between
+from locust import HttpUser, between, task
 
 PAGE_SIZE = 20  # same as the frontend
 GENRES = ["Drama", "Comedy", "Action", "Thriller", "Adventure", "Romance"]
@@ -44,8 +44,9 @@ class MovieUser(HttpUser):
     def browse_page(self):
         """Infinite scroll: one page of 20 movies, no filter."""
         start = random.randint(0, 100) * PAGE_SIZE
-        self._get("/allmovies", "/allmovies [page]", "movies",
-                  {"start": start, "end": start + PAGE_SIZE})
+        self._get(
+            "/allmovies", "/allmovies [page]", "movies", {"start": start, "end": start + PAGE_SIZE}
+        )
 
     @task(4)
     def filtered(self):
@@ -67,12 +68,17 @@ class MovieUser(HttpUser):
     @task(2)
     def sorted(self):
         """Sort panel (sorting runs on the whole filtered dataframe)."""
-        self._get("/allmovies", "/allmovies [sorted]", "movies", {
-            "start": 0,
-            "end": PAGE_SIZE,
-            "order_by": random.choice(SORT_FIELDS),
-            "order_desc": random.choice(["asc", "desc"]),
-        })
+        self._get(
+            "/allmovies",
+            "/allmovies [sorted]",
+            "movies",
+            {
+                "start": 0,
+                "end": PAGE_SIZE,
+                "order_by": random.choice(SORT_FIELDS),
+                "order_desc": random.choice(["asc", "desc"]),
+            },
+        )
 
     @task(2)
     def statistics(self):

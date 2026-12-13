@@ -11,6 +11,7 @@ comma-separated for several servers); "off" or an empty value disables it. If th
 reached, the answer is simply computed, and memcached is not tried again for a few seconds, so a
 dead server costs at most one short timeout, not one per request.
 """
+
 import argparse
 import hashlib
 import logging
@@ -19,7 +20,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from typing import Callable, Optional, Tuple
+from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +37,10 @@ class LRU:
 
     def __init__(self, maxsize: int = 256):
         self._maxsize = maxsize
-        self._data: "OrderedDict[str, bytes]" = OrderedDict()
+        self._data: OrderedDict[str, bytes] = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         with self._lock:
             value = self._data.get(key)
             if value is not None:
@@ -55,14 +56,14 @@ class LRU:
 
 
 def parse_servers(value: str):
-    """"a:11211, b" -> [("a", 11211), ("b", 11211)]"""
+    """ "a:11211, b" -> [("a", 11211), ("b", 11211)]"""
     servers = []
     for item in value.split(","):
         item = item.strip()
         if not item:
             continue
         host, _, port = item.rpartition(":")
-        if not host:                      # no ":port" part
+        if not host:  # no ":port" part
             host, port = item, str(DEFAULT_PORT)
         servers.append((host, int(port)))
     return servers
@@ -71,8 +72,10 @@ def parse_servers(value: str):
 class SharedCache:
     """memcached, wrapped so that it never raises and is skipped for a while after a failure."""
 
-    def __init__(self, servers: str, ttl: int = 3600, timeout: float = 0.25, retry_after: float = 10.0):
-        from pymemcache.client.base import PooledClient       # imported here: only needed when enabled
+    def __init__(
+        self, servers: str, ttl: int = 3600, timeout: float = 0.25, retry_after: float = 10.0
+    ):
+        from pymemcache.client.base import PooledClient  # imported here: only needed when enabled
         from pymemcache.client.hash import HashClient
 
         addresses = parse_servers(servers)
@@ -93,14 +96,19 @@ class SharedCache:
 
     def _failed(self, operation: str, error: Exception) -> None:
         self._down_until = time.monotonic() + self._retry_after
-        log.warning("memcached %s failed (%s): not used for the next %.0f s", operation, error, self._retry_after)
+        log.warning(
+            "memcached %s failed (%s): not used for the next %.0f s",
+            operation,
+            error,
+            self._retry_after,
+        )
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         if not self._available():
             return None
         try:
             return self._client.get(key)
-        except Exception as error:                            # network error, timeout, protocol error...
+        except Exception as error:  # network error, timeout, protocol error...
             self._failed("get", error)
             return None
 
@@ -108,7 +116,7 @@ class SharedCache:
         if not self._available():
             return
         try:
-            self._client.set(key, value, expire=self._ttl)    # fire and forget: no wait for the reply
+            self._client.set(key, value, expire=self._ttl)  # fire and forget: no wait for the reply
         except Exception as error:
             self._failed("set", error)
 
@@ -116,7 +124,7 @@ class SharedCache:
 class ResponseCache:
     """LRU in front of (optional) memcached."""
 
-    def __init__(self, shared: Optional[SharedCache] = None, maxsize: int = 256, namespace: str = ""):
+    def __init__(self, shared: SharedCache | None = None, maxsize: int = 256, namespace: str = ""):
         self.local = LRU(maxsize)
         self.shared = shared
         self._namespace = namespace
@@ -126,7 +134,7 @@ class ResponseCache:
         digest = hashlib.sha1(repr(args).encode("utf-8")).hexdigest()
         return f"{self._namespace}{kind}-{digest}"
 
-    def get_or_compute(self, key: str, compute: Callable[[], bytes]) -> Tuple[bytes, str]:
+    def get_or_compute(self, key: str, compute: Callable[[], bytes]) -> tuple[bytes, str]:
         """Returns (body, where it came from): "memory", "memcached" or "miss"."""
         body = self.local.get(key)
         if body is not None:
@@ -152,7 +160,9 @@ def build_cache(data_version: str, env=os.environ) -> ResponseCache:
             shared = SharedCache(servers, ttl=int(env.get("MEMCACHED_TTL", "3600")))
             log.info("answers are also cached in memcached (%s)", servers)
         except ImportError:
-            log.warning("MEMCACHED_SERVERS is set but pymemcache is not installed: memcached is not used")
+            log.warning(
+                "MEMCACHED_SERVERS is set but pymemcache is not installed: memcached is not used"
+            )
     # the data version is part of every key: a new movies.csv never gets answers computed from the old one
     return ResponseCache(shared, namespace=f"movies-v{CACHE_FORMAT}-{data_version}-")
 
@@ -161,6 +171,7 @@ def build_cache(data_version: str, env=os.environ) -> ResponseCache:
 # Command line: python -m backend.cache ping|stats|flush
 # Used by scripts/localcache.sh, and handy to look at what memcached holds.
 # ------------------------------------------------------------------------------------------------
+
 
 def _text(value):
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
@@ -172,22 +183,28 @@ def _describe(stats: dict) -> str:
     hits, misses = int(s.get("get_hits", 0)), int(s.get("get_misses", 0))
     rate = f"{100 * hits / (hits + misses):.0f} %" if hits + misses else "no request yet"
     used, limit = int(s.get("bytes", 0)), int(s.get("limit_maxbytes", 0))
-    return "\n".join([
-        f"  version      {s.get('version', '?')}",
-        f"  uptime       {s.get('uptime', '?')} s",
-        f"  items        {s.get('curr_items', '?')}",
-        f"  memory       {used / 1e6:.1f} MB used of {limit / 1e6:.0f} MB",
-        f"  gets         {hits} hits, {misses} misses (hit rate: {rate})",
-        f"  evictions    {s.get('evictions', '?')}",
-    ])
+    return "\n".join(
+        [
+            f"  version      {s.get('version', '?')}",
+            f"  uptime       {s.get('uptime', '?')} s",
+            f"  items        {s.get('curr_items', '?')}",
+            f"  memory       {used / 1e6:.1f} MB used of {limit / 1e6:.0f} MB",
+            f"  gets         {hits} hits, {misses} misses (hit rate: {rate})",
+            f"  evictions    {s.get('evictions', '?')}",
+        ]
+    )
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m backend.cache",
-        description="Look at the memcached used by the API (servers: --servers, else $MEMCACHED_SERVERS, else 127.0.0.1:11211).")
-    parser.add_argument("command", choices=["ping", "stats", "flush"],
-                        help="ping: is it answering?  stats: items, memory, hit rate.  flush: forget every cached answer")
+        description="Look at the memcached used by the API (servers: --servers, else $MEMCACHED_SERVERS, else 127.0.0.1:11211).",
+    )
+    parser.add_argument(
+        "command",
+        choices=["ping", "stats", "flush"],
+        help="ping: is it answering?  stats: items, memory, hit rate.  flush: forget every cached answer",
+    )
     parser.add_argument("--servers", default=None)
     args = parser.parse_args(argv)
 

@@ -3,6 +3,7 @@
 No memcached needed: FakeMemcached is a tiny server speaking memcached's text protocol, and the
 real pymemcache client talks to it over a real TCP socket.
 """
+
 import socket
 import socketserver
 import threading
@@ -12,8 +13,9 @@ import pytest
 
 pytest.importorskip("pymemcache")
 
-import backend.app as backend_app                                  # noqa: E402
-from backend.cache import ResponseCache, SharedCache, build_cache, main as cache_cli, parse_servers  # noqa: E402
+import backend.app as backend_app  # noqa: E402
+from backend.cache import ResponseCache, SharedCache, build_cache, parse_servers  # noqa: E402
+from backend.cache import main as cache_cli
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -31,14 +33,23 @@ class _Handler(socketserver.StreamRequestHandler):
                 for key in parts[1:]:
                     if key in store:
                         self.server.hits += 1
-                        self.wfile.write(b"VALUE %s 0 %d\r\n%s\r\n" % (key, len(store[key]), store[key]))
+                        self.wfile.write(
+                            b"VALUE %s 0 %d\r\n%s\r\n" % (key, len(store[key]), store[key])
+                        )
                     else:
                         self.server.misses += 1
                 self.wfile.write(b"END\r\n")
             elif command == b"stats":
-                stats = [("version", "fake-1.6"), ("uptime", 5), ("curr_items", len(store)),
-                         ("bytes", sum(len(v) for v in store.values())), ("limit_maxbytes", 67108864),
-                         ("get_hits", self.server.hits), ("get_misses", self.server.misses), ("evictions", 0)]
+                stats = [
+                    ("version", "fake-1.6"),
+                    ("uptime", 5),
+                    ("curr_items", len(store)),
+                    ("bytes", sum(len(v) for v in store.values())),
+                    ("limit_maxbytes", 67108864),
+                    ("get_hits", self.server.hits),
+                    ("get_misses", self.server.misses),
+                    ("evictions", 0),
+                ]
                 for name, value in stats:
                     self.wfile.write(b"STAT %s %s\r\n" % (name.encode(), str(value).encode()))
                 self.wfile.write(b"END\r\n")
@@ -102,10 +113,14 @@ class TestConfiguration:
 
     def test_keys_are_valid_for_memcached_and_include_the_data_version(self):
         cache = build_cache("123-456", env={})
-        key = cache.key("allmovies", (0, 20, "a very long title " * 50, (), "", 0.0, (), None, "asc"))
+        key = cache.key(
+            "allmovies", (0, 20, "a very long title " * 50, (), "", 0.0, (), None, "asc")
+        )
         assert len(key) <= 250 and " " not in key and "123-456" in key
         assert key != cache.key("allmovies", (20, 40))
-        assert build_cache("999-000", env={}).key("allmovies", (0, 20)) != cache.key("allmovies", (0, 20))
+        assert build_cache("999-000", env={}).key("allmovies", (0, 20)) != cache.key(
+            "allmovies", (0, 20)
+        )
 
 
 class TestSharedCache:
@@ -117,19 +132,23 @@ class TestSharedCache:
         assert _wait_for(lambda: cache.get("k") == b'{"a": 1}')
 
     def test_dead_server_never_breaks_and_is_skipped_for_a_while(self):
-        cache = SharedCache(f"127.0.0.1:{_free_port()}", retry_after=60)     # nothing listens there
+        cache = SharedCache(f"127.0.0.1:{_free_port()}", retry_after=60)  # nothing listens there
         started = time.monotonic()
         assert cache.get("k") is None
-        cache.set("k", b"v")                                                 # must not raise either
+        cache.set("k", b"v")  # must not raise either
         assert time.monotonic() - started < 1.5
-        assert not cache._available()                                        # one failure: not retried for 60 s
+        assert not cache._available()  # one failure: not retried for 60 s
 
 
 class TestTwoLevels:
     def test_computes_once_then_serves_from_memory(self):
         calls = []
         cache = ResponseCache()
-        compute = lambda: calls.append(1) or b"body"
+
+        def compute():
+            calls.append(1)
+            return b"body"
+
         assert cache.get_or_compute("k", compute) == (b"body", "miss")
         assert cache.get_or_compute("k", compute) == (b"body", "memory")
         assert len(calls) == 1
@@ -138,22 +157,28 @@ class TestTwoLevels:
         """Two ResponseCache objects stand for two replicas: one computes, the other reuses."""
         address, store = memcached
         calls = []
-        compute = lambda: calls.append(1) or b"body"
+
+        def compute():
+            calls.append(1)
+            return b"body"
 
         replica_a = ResponseCache(SharedCache(address))
         assert replica_a.get_or_compute("k", compute) == (b"body", "miss")
         assert _wait_for(lambda: store)
 
-        replica_b = ResponseCache(SharedCache(address))                      # empty memory of its own
+        replica_b = ResponseCache(SharedCache(address))  # empty memory of its own
         assert replica_b.get_or_compute("k", compute) == (b"body", "memcached")
-        assert replica_b.get_or_compute("k", compute) == (b"body", "memory")  # now also in its own memory
+        assert replica_b.get_or_compute("k", compute) == (
+            b"body",
+            "memory",
+        )  # now also in its own memory
         assert len(calls) == 1
 
     def test_memory_is_bounded(self):
         cache = ResponseCache(maxsize=2)
         for key in "abc":
             cache.get_or_compute(key, lambda: b"x")
-        assert cache.get_or_compute("a", lambda: b"x")[1] == "miss"          # the oldest one was evicted
+        assert cache.get_or_compute("a", lambda: b"x")[1] == "miss"  # the oldest one was evicted
 
     def test_memcached_down_means_computing_not_failing(self):
         cache = ResponseCache(SharedCache(f"127.0.0.1:{_free_port()}"))
@@ -175,11 +200,16 @@ class TestApi:
         """Same memcached, empty in-process memory: what another replica or a restart looks like."""
         monkeypatch.setattr(backend_app, "_cache", ResponseCache(SharedCache(self.address)))
 
-    @pytest.mark.parametrize("url", [
-        "/allmovies?start=0&end=20&genre=Drama&order_by=popularity&order_desc=desc",
-        "/statistics?dates=1990&dates=2020",
-    ])
-    def test_answers_come_from_memory_then_memcached_and_are_identical(self, client, monkeypatch, url):
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/allmovies?start=0&end=20&genre=Drama&order_by=popularity&order_desc=desc",
+            "/statistics?dates=1990&dates=2020",
+        ],
+    )
+    def test_answers_come_from_memory_then_memcached_and_are_identical(
+        self, client, monkeypatch, url
+    ):
         first = client.get(url)
         assert first.status_code == 201 and first.headers["X-App-Cache"] == "miss"
         assert client.get(url).headers["X-App-Cache"] == "memory"
@@ -216,7 +246,7 @@ class TestCommandLine:
         cache = SharedCache(address)
         cache.set("a", b"12345")
         assert _wait_for(lambda: store)
-        assert cache.get("a") == b"12345" and cache.get("absent") is None   # one hit, one miss
+        assert cache.get("a") == b"12345" and cache.get("absent") is None  # one hit, one miss
         assert cache_cli(["stats", "--servers", address]) == 0
         out = capsys.readouterr().out
         assert "items        1" in out
