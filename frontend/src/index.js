@@ -1,23 +1,21 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createQueryClient } from './queryClient';
-import './index.css';
-import AppRoutes from './AppRoutes';
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { createQueryClient } from "./queryClient";
+import "./index.css";
+import AppRoutes from "./AppRoutes";
 
-import reportWebVitals from './reportWebVitals';
+import reportWebVitals from "./reportWebVitals";
 
-
-const root = ReactDOM.createRoot(document.getElementById('root'));
+const root = ReactDOM.createRoot(document.getElementById("root"));
 const queryClient = createQueryClient();
 root.render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <AppRoutes />
-      
     </BrowserRouter>
-  </QueryClientProvider>
+  </QueryClientProvider>,
 );
 
 // If you want to start measuring performance in your app, pass a function

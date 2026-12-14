@@ -1,15 +1,16 @@
+import { Box, FormControl, InputLabel, MenuItem, Select } from "@mui/material";
 import React from "react";
-import { FormControl, InputLabel, Select, MenuItem, Box } from "@mui/material";
 import Flag from "./Flag";
 import languages from "./languages.json";
 
-
-
-const LANGUAGES = [{
+const LANGUAGES = [
+  {
     code: "",
     label: "No language",
     country: "No language",
-  }, ...languages];  // update with a "no language" state (disable language from filtering)
+  },
+  ...languages,
+]; // update with a "no language" state (disable language from filtering)
 
 export default function LanguageSelector({ value, onChange }) {
   return (

@@ -2,7 +2,8 @@ import axios from "axios";
 import qs from "qs";
 
 // the server expects repeated keys: genre=Action&genre=Drama, dates=1990&dates=2000
-const serializeParams = (params) => qs.stringify(params, { arrayFormat: "repeat" });
+const serializeParams = (params) =>
+  qs.stringify(params, { arrayFormat: "repeat" });
 
 /**
  * GET `url` with `params`, through the React Query cache of `queryClient`; resolves to the
@@ -20,7 +21,11 @@ export function cachedGet(queryClient, url, params, signal) {
   return queryClient.fetchQuery({
     queryKey: [url, params],
     queryFn: async () => {
-      const response = await axios.get(url, { params, paramsSerializer: serializeParams, signal });
+      const response = await axios.get(url, {
+        params,
+        paramsSerializer: serializeParams,
+        signal,
+      });
       return response.data;
     },
   });

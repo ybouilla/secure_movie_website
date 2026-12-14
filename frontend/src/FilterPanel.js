@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
 import { Box, Chip, Rating, Slider, Tooltip, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
 import LanguageSelector from "./LanguageSelector";
 
 function Section({ title, hint, children }) {
   return (
     <Box sx={{ py: 1.75, borderTop: 1, borderColor: "divider" }}>
       <Tooltip title={hint ?? ""} placement="right">
-        <Typography variant="overline" color="text.secondary" sx={{ display: "block", lineHeight: 1.6, mb: 0.75 }}>
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          sx={{ display: "block", lineHeight: 1.6, mb: 0.75 }}
+        >
           {title}
         </Typography>
       </Tooltip>
@@ -31,17 +35,24 @@ export default function FilterPanel({
   // The slider shows its own value while it is dragged, and hands it over on release: one request
   // per choice, not one per year passed over (the API limits the number of requests).
   const [draftYears, setDraftYears] = useState(yearRange);
-  useEffect(() => setDraftYears(yearRange), [yearRange]);   // changed elsewhere, e.g. filter removed
+  useEffect(() => setDraftYears(yearRange), [yearRange]); // changed elsewhere, e.g. filter removed
 
   return (
     <Box sx={{ px: 2, pb: 2 }}>
-      <Section title="Genres" hint="Displays movies with at least one of the following">
+      <Section
+        title="Genres"
+        hint="Displays movies with at least one of the following"
+      >
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
           {Array.isArray(allGenres) &&
             allGenres.map((g) => {
               const selected = selectedGenres.includes(g);
               return (
-                <Tooltip key={g} title={selected ? "Remove genre " + g : "Add genre " + g} placement="top">
+                <Tooltip
+                  key={g}
+                  title={selected ? "Remove genre " + g : "Add genre " + g}
+                  placement="top"
+                >
                   <Chip
                     label={g}
                     size="small"
@@ -64,7 +75,11 @@ export default function FilterPanel({
 
       <Section title="Minimum rating" hint="1 star = 2 score points">
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Rating value={stars} precision={0.5} onChange={(_, s) => setStars(s ?? 0)} />
+          <Rating
+            value={stars}
+            precision={0.5}
+            onChange={(_, s) => setStars(s ?? 0)}
+          />
           <Typography variant="body2" color="text.secondary">
             {stars > 0 ? `≥ ${stars * 2} / 10` : "Any"}
           </Typography>

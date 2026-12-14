@@ -1,4 +1,3 @@
-
 import React from "react";
 import { Link } from "react-router-dom";
 import "./NotFound.css";
@@ -20,10 +19,7 @@ export default function NotFound() {
             Go Home
           </Link>
 
-          <button
-            className="back-button"
-            onClick={() => window.history.back()}
-          >
+          <button className="back-button" onClick={() => window.history.back()}>
             Go Back
           </button>
         </div>
@@ -31,5 +27,3 @@ export default function NotFound() {
     </div>
   );
 }
-
-

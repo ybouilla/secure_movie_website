@@ -9,10 +9,19 @@ import React, { useState } from "react";
  */
 export default function Flag({ code, style }) {
   const [failed, setFailed] = useState(false);
-  const file = typeof code === "string" && /^[A-Za-z]{2}$/.test(code) ? code.toLowerCase() : null;
+  const file =
+    typeof code === "string" && /^[A-Za-z]{2}$/.test(code)
+      ? code.toLowerCase()
+      : null;
 
   if (!file || failed) {
-    return <span aria-hidden="true" data-testid="flag-placeholder" style={{ display: "inline-block", ...style }} />;
+    return (
+      <span
+        aria-hidden="true"
+        data-testid="flag-placeholder"
+        style={{ display: "inline-block", ...style }}
+      />
+    );
   }
   return (
     <img

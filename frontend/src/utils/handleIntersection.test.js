@@ -1,4 +1,3 @@
-
 import { handleIntersection } from "./handleIntersection";
 
 describe("handleIntersection", () => {

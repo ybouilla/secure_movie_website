@@ -16,8 +16,8 @@ export function createQueryClient(overrides = {}) {
       queries: {
         staleTime: 5 * MINUTE,
         gcTime: 30 * MINUTE,
-        retry: false,                  // a failed request is shown as such, not retried silently
-        refetchOnWindowFocus: false,   // the data does not change: no refetch when the tab gets focus
+        retry: false, // a failed request is shown as such, not retried silently
+        refetchOnWindowFocus: false, // the data does not change: no refetch when the tab gets focus
         ...overrides,
       },
     },
