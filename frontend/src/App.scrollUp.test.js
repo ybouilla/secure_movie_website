@@ -1,30 +1,40 @@
-import React from 'react';
-import { screen, waitFor, act } from '@testing-library/react';
-import axios from 'axios';
+import { act, screen, waitFor } from "@testing-library/react";
+import axios from "axios";
+import React from "react";
 
-import App from './App';
-import { handleIntersection } from './utils/handleIntersection';
-import { renderWithClient } from './testUtils';
+import App from "./App";
+import { renderWithClient } from "./testUtils";
+import { handleIntersection } from "./utils/handleIntersection";
 
-jest.mock('axios', () => ({
+jest.mock("axios", () => ({
   get: jest.fn(),
   isCancel: jest.fn(() => false),
 }));
 
-jest.mock('react-router-dom', () => {
-  const React = require('react');
-  return {
-    Link: React.forwardRef(({ children, to, ...rest }, ref) => (
-      <a href={to} ref={ref} {...rest}>{children}</a>
-    )),
-  };
-}, { virtual: true });
+jest.mock(
+  "react-router-dom",
+  () => {
+    const React = require("react");
+    return {
+      Link: React.forwardRef(({ children, to, ...rest }, ref) => (
+        <a href={to} ref={ref} {...rest}>
+          {children}
+        </a>
+      )),
+    };
+  },
+  { virtual: true },
+);
 
-jest.mock('./utils/handleIntersection', () => ({
+jest.mock("./utils/handleIntersection", () => ({
   handleIntersection: jest.fn(),
 }));
 
-function mockResponse({ totalMovies = 3, allGenres = [], movies = [{ Title: 'A' }] } = {}) {
+function mockResponse({
+  totalMovies = 3,
+  allGenres = [],
+  movies = [{ Title: "A" }],
+} = {}) {
   return {
     data: {
       total_movies: totalMovies,
@@ -68,22 +78,22 @@ afterEach(() => {
 // document; the "scroll down" sentinel (loadMoreRef) renders later, after the
 // movie list, once movies exist.
 function getTopSentinelObserver(container) {
-  const heightDivs = Array.from(container.querySelectorAll('div')).filter((d) =>
-    (d.getAttribute('style') || '').includes('height: 40px')
-  );  // retrieves from <App/> all <div/> and gets <div style={{ height: 40 }} ref={topRef} />
+  const heightDivs = Array.from(container.querySelectorAll("div")).filter((d) =>
+    (d.getAttribute("style") || "").includes("height: 40px"),
+  ); // retrieves from <App/> all <div/> and gets <div style={{ height: 40 }} ref={topRef} />
   const topDiv = heightDivs[0];
   const matches = MockIntersectionObserver.instances.filter((o) =>
-    o.observedElements.includes(topDiv)
+    o.observedElements.includes(topDiv),
   );
   return matches[matches.length - 1]; // return last observer observed in the top sentinel
 }
 
-test('passes current ref state and the first loaded page to handleIntersection on intersection', async () => {
+test("passes current ref state and the first loaded page to handleIntersection on intersection", async () => {
   axios.get.mockResolvedValue(mockResponse());
 
   const { container } = renderWithClient(<App />);
 
-  await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("3")).toBeInTheDocument());
 
   const topObserver = getTopSentinelObserver(container);
   expect(topObserver).toBeDefined();
@@ -99,18 +109,18 @@ test('passes current ref state and the first loaded page to handleIntersection o
   expect(args.isLoading).toBe(false);
   expect(args.cooldown).toBe(false);
   expect(args.firstPage).toBe(1);
-  expect(typeof args.loadPage).toBe('function');
+  expect(typeof args.loadPage).toBe("function");
 });
 
-test('does not fetch an extra page when the top sentinel intersects at the first loaded page', async () => {
-  const actual = jest.requireActual('./utils/handleIntersection');
+test("does not fetch an extra page when the top sentinel intersects at the first loaded page", async () => {
+  const actual = jest.requireActual("./utils/handleIntersection");
   handleIntersection.mockImplementation(actual.handleIntersection);
 
   axios.get.mockResolvedValue(mockResponse());
 
   const { container } = renderWithClient(<App />);
 
-  await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("3")).toBeInTheDocument());
   expect(axios.get).toHaveBeenCalledTimes(1);
 
   const topObserver = getTopSentinelObserver(container);

@@ -1,0 +1,25 @@
+name: Docs
+
+# Builds the documentation so that a broken link or anchor fails the run. It publishes nothing.
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: ".python-version"
+
+      - run: pip install -r docs/requirements.txt
+
+      - run: mkdocs build --strict

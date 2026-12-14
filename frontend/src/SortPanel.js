@@ -1,7 +1,7 @@
-import React from "react";
-import { Box, IconButton, MenuItem, Select, Tooltip } from "@mui/material";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import { Box, IconButton, MenuItem, Select, Tooltip } from "@mui/material";
+import React from "react";
 
 const OPTIONS = [
   ["", "Sort: default order"],
@@ -12,7 +12,12 @@ const OPTIONS = [
 ];
 
 /** Compact sort control for the results toolbar: field dropdown + direction toggle. */
-export default function SortPanel({ sortBy, setSortBy, direction, setDirection }) {
+export default function SortPanel({
+  sortBy,
+  setSortBy,
+  direction,
+  setDirection,
+}) {
   const desc = direction === "desc";
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -31,7 +36,13 @@ export default function SortPanel({ sortBy, setSortBy, direction, setDirection }
         ))}
       </Select>
 
-      <Tooltip title={desc ? "Descending (click for ascending)" : "Ascending (click for descending)"}>
+      <Tooltip
+        title={
+          desc
+            ? "Descending (click for ascending)"
+            : "Ascending (click for descending)"
+        }
+      >
         {/* span: a disabled button can't hold a tooltip */}
         <span>
           <IconButton

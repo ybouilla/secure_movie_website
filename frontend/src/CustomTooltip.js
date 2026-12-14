@@ -1,20 +1,19 @@
-  import {
-    Card,
-    CardContent,
-    CardMedia,
-    Typography,
-    Box,
-    Tooltip
-  } from "@mui/material";
-  
-  
-  export default function CustomTooltip({ active, payload}) {
+import {
+  Box,
+  Card,
+  CardContent,
+  CardMedia,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+
+export default function CustomTooltip({ active, payload }) {
   if (!active || !payload || !payload.length) return null;
 
   const data = payload[0].payload;
-  console.log(data)
+  console.log(data);
 
-return (
+  return (
     <div
       style={{
         background: "#0f172a",
@@ -26,13 +25,12 @@ return (
       }}
     >
       <p style={{ margin: 0, fontSize: 12 }}>
-        {console.log(new Date(data.Release_Date))}
-        📅 {new Date(data.x).toDateString()}
+        {console.log(new Date(data.Release_Date))}📅{" "}
+        {new Date(data.x).toDateString()}
       </p>
 
       <p style={{ margin: "4px 0", fontSize: 12 }}>
-        {console.log(data.y)}
-        ⭐ {data.y}
+        {console.log(data.y)}⭐ {data.y}
       </p>
 
       {data.Poster_Url && (
@@ -49,9 +47,7 @@ return (
         />
       )}
 
-      <p style={{ margin: "6px 0 0", fontSize: 12 }}>
-        🎬 {data.title}
-      </p>
+      <p style={{ margin: "6px 0 0", fontSize: 12 }}>🎬 {data.title}</p>
     </div>
   );
 }

@@ -1,0 +1,59 @@
+site_name: Movie Explorer
+site_description: A movie explorer on a CSV dataset, used to show production-grade web engineering
+docs_dir: docs
+exclude_docs: |
+  requirements.txt
+  # large or unused files, not wanted in the built site
+  imgs/movie_interface_pres.gif
+  imgs/movie_interface.gif
+  imgs/movie_explorer_1.png
+  imgs/movie_explorer2.png
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Use:
+      - Getting started: getting-started.md
+      - Using the website: usage.md
+  - Design:
+      - Architecture: architecture.md
+      - Caching: caching.md
+      - Data warehouse: data-warehouse.md
+      - Security: security.md
+  - Operate:
+      - Deployment: deployment.md
+      - Tests: testing.md
+      - CI/CD: ci-cd.md
+      - Performance and energy: performance.md
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+validation:
+  anchors: warn

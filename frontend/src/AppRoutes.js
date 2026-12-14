@@ -1,6 +1,6 @@
-import React, { Suspense, lazy } from "react";
-import { Routes, Route } from "react-router-dom";
 import { Box, CircularProgress } from "@mui/material";
+import React, { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router-dom";
 
 import App from "./App";
 import NotFound from "./NotFound";

@@ -1,17 +1,35 @@
-import React, { useState } from "react";
-import { Card, CardContent, Chip, Box, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
-import StarIcon from "@mui/icons-material/Star";
 import LocalFireDepartmentIcon from "@mui/icons-material/LocalFireDepartment";
+import StarIcon from "@mui/icons-material/Star";
+import {
+  Box,
+  Card,
+  CardContent,
+  Chip,
+  Skeleton,
+  Stack,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import React, { useState } from "react";
 import { languageLabel } from "./utils/languageLabel";
 
 const MAX_GENRES = 3;
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
 const isNumber = (v) => typeof v === "number" && !Number.isNaN(v);
-const ratingColor = (r) => (r >= 7.5 ? "success.main" : r >= 6 ? "warning.main" : "error.main");
+const ratingColor = (r) =>
+  r >= 7.5 ? "success.main" : r >= 6 ? "warning.main" : "error.main";
 
 const parseGenres = (genre) =>
-  typeof genre === "string" ? genre.split(",").map((g) => g.trim()).filter(Boolean) : [];
+  typeof genre === "string"
+    ? genre
+        .split(",")
+        .map((g) => g.trim())
+        .filter(Boolean)
+    : [];
 
 /**
  * The dataset links TMDB "original" posters (several MB each). TMDB serves the same
@@ -57,7 +75,13 @@ function Poster({ movie, width }) {
           alt={title}
           loading="lazy"
           onError={() => setFailed(true)}
-          sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+          sx={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+          }}
         />
       ) : (
         <span aria-hidden="true">{title}</span>
@@ -104,7 +128,9 @@ export default function MovieCard({ movie, view = "grid" }) {
   const meta = [
     year,
     movie?.Original_Language ? languageLabel(movie.Original_Language) : null,
-    isNumber(movie?.Vote_Count) ? `${compact.format(movie.Vote_Count)} votes` : null,
+    isNumber(movie?.Vote_Count)
+      ? `${compact.format(movie.Vote_Count)} votes`
+      : null,
   ].filter(Boolean);
 
   const genres = parseGenres(movie?.Genre);
@@ -121,11 +147,14 @@ export default function MovieCard({ movie, view = "grid" }) {
         overflow: "hidden",
         transition: "transform .15s, box-shadow .15s",
         "&:hover": { transform: "translateY(-3px)", boxShadow: 4 },
-        "@media (prefers-reduced-motion: reduce)": { transition: "none", "&:hover": { transform: "none" } },
+        "@media (prefers-reduced-motion: reduce)": {
+          transition: "none",
+          "&:hover": { transform: "none" },
+        },
       }}
     >
       <Tooltip
-        title={!isList ? movie?.Overview ?? "" : ""}
+        title={!isList ? (movie?.Overview ?? "") : ""}
         enterDelay={500}
         placement="top"
         arrow
@@ -171,7 +200,13 @@ export default function MovieCard({ movie, view = "grid" }) {
         {genres.length > 0 && (
           <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.5}>
             {genres.slice(0, MAX_GENRES).map((g) => (
-              <Chip key={g} label={g} size="small" variant="outlined" sx={{ height: 22, fontSize: 12 }} />
+              <Chip
+                key={g}
+                label={g}
+                size="small"
+                variant="outlined"
+                sx={{ height: 22, fontSize: 12 }}
+              />
             ))}
             {genres.length > MAX_GENRES && (
               <Chip
@@ -202,10 +237,18 @@ export default function MovieCard({ movie, view = "grid" }) {
         {isNumber(popularity) && (
           <Tooltip title="Popularity score" arrow>
             <Box
-              sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: "auto", color: "text.secondary" }}
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 0.5,
+                mt: "auto",
+                color: "text.secondary",
+              }}
             >
               <LocalFireDepartmentIcon sx={{ fontSize: 16 }} color="warning" />
-              <Typography variant="caption">{Math.round(popularity)}</Typography>
+              <Typography variant="caption">
+                {Math.round(popularity)}
+              </Typography>
             </Box>
           </Tooltip>
         )}
@@ -221,11 +264,21 @@ export function MovieCardSkeleton({ view = "grid" }) {
     <Card
       variant="outlined"
       aria-hidden="true"
-      sx={{ display: "flex", flexDirection: isList ? "row" : "column", borderRadius: 3, overflow: "hidden" }}
+      sx={{
+        display: "flex",
+        flexDirection: isList ? "row" : "column",
+        borderRadius: 3,
+        overflow: "hidden",
+      }}
     >
       <Skeleton
         variant="rectangular"
-        sx={{ aspectRatio: "2 / 3", width: isList ? 120 : "100%", height: "auto", flex: "none" }}
+        sx={{
+          aspectRatio: "2 / 3",
+          width: isList ? 120 : "100%",
+          height: "auto",
+          flex: "none",
+        }}
       />
       <CardContent sx={{ flex: 1 }}>
         <Skeleton width="80%" />
