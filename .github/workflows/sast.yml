@@ -1,0 +1,42 @@
+name: SAST
+
+# Static security analysis with GitHub CodeQL. Findings appear in the repository's
+# Security tab (Code scanning) and as annotations on pull requests.
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+    branches: [dev, master]
+  schedule:
+    # weekly (Monday): new CodeQL queries also check code that has not changed
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # "actions" analyses the workflows themselves
+        language: [python, javascript-typescript, actions]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
