@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  ai-generates-docs:
+  describe-pull-request:
     
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,11 +60,12 @@ jobs:
         run: |
           # lock files are left out, and the size is capped: a small model has a small context window
           git diff "$BASE_SHA...HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' > /tmp/full.diff
+          git diff --stat=100 "$BASE_SHA...HEAD" | tail -n 40 > /tmp/pr.stat
           head -c 12000 /tmp/full.diff > /tmp/pr.diff
           echo "diff: $(wc -c < /tmp/full.diff) bytes, sent to the model: $(wc -c < /tmp/pr.diff)"
 
       # 6. Run the AI check and comment on the pull request
-      - name: Generate documentation proposal
+      - name: Describe the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
