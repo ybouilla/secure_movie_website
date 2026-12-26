@@ -1,0 +1,74 @@
+
+name: Local AI CI
+
+on:
+  pull_request:
+
+jobs:
+  describe-pull-request:
+    
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    env:
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama/models
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the diff needs the base commit
+
+      # 1. Install Ollama
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+
+      # 2. Restore cached model files (no need to download it several time at each PR afterwards)
+      - name: Cache Ollama models
+        uses: actions/cache@v4
+        with:
+          path: .ollama/models
+          key: ${{ runner.os }}-ollama-qwen2.5-3b-v1
+
+      # 3. Start Ollama using the cached model directory
+      - name: Start Ollama
+        run: |
+          sudo systemctl stop ollama || true
+
+          nohup ollama serve > /tmp/ollama.log 2>&1 &
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:11434/api/tags; then
+              break
+            fi
+            sleep 2
+          done
+
+      # 4. Pull model (only downloads missing files, ie non cached files)
+      - name: Pull Qwen
+        run: |
+          ollama pull qwen2.5:3b
+
+      # 5. Write the diff that the model reads
+      - name: Get the pull request diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # lock files are left out, and the size is capped: a small model has a small context window
+          git diff "$BASE_SHA...HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' > /tmp/full.diff
+          git diff --stat=100 "$BASE_SHA...HEAD" | tail -n 40 > /tmp/pr.stat
+          head -c 12000 /tmp/full.diff > /tmp/pr.diff
+          echo "diff: $(wc -c < /tmp/full.diff) bytes, sent to the model: $(wc -c < /tmp/pr.diff)"
+
+      # 6. Run the AI check and comment on the pull request
+      - name: Describe the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          pip install requests pydantic
+          python scripts/pr_reviewer/generate.py
