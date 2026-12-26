@@ -1,0 +1,133 @@
+name: Fix an issue with a model
+
+# Add the label "llm-fix" to an issue. Read the issue first: its text is given to the model.
+# Needs the secret LLM_API_KEY and the variables LLM_URL and LLM_MODEL.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-fix-${{ github.event.issue.number }}
+
+jobs:
+  # 1. The model edits files. It holds the API key and cannot write to the repository.
+  propose:
+    if: github.event.label.name == 'llm-fix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Ask the model
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_URL: ${{ vars.LLM_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          EXPLANATION_FILE: ${{ runner.temp }}/explanation.md
+        run: |
+          pip install requests
+          python scripts/issue_fixer.py
+
+      - name: Save the changes as a patch
+        id: patch
+        run: |
+          git diff --binary > "$RUNNER_TEMP/fix.patch"
+          if [ -s "$RUNNER_TEMP/fix.patch" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposal
+          path: |
+            ${{ runner.temp }}/fix.patch
+            ${{ runner.temp }}/explanation.md
+
+  # 2. Compile and test the code written by the model: this RUNS it, so no secret here,
+  #    a read-only token that is not left on disk, and no cache.
+  verify:
+    needs: propose
+    if: needs.propose.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/proposal
+
+      - name: Apply the patch
+        run: git apply "$RUNNER_TEMP/proposal/fix.patch"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: ".python-version"
+
+      - name: Compile and test Python
+        run: |
+          pip install -r requirements.txt
+          python -m compileall -q backend etl scripts
+          python -m pytest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build and test the front end
+        working-directory: frontend
+        run: |
+          npm ci
+          CI=false npm run build
+          CI=true npm test -- --watchAll=false
+
+  # 3. Push the patch only if it passed, and tell the issue. No code from the patch runs here.
+  publish:
+    needs: [propose, verify]
+    if: ${{ !cancelled() && needs.propose.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/proposal
+
+      - name: Push the branch and comment on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          CHANGED: ${{ needs.propose.outputs.changed }}
+          VERIFY: ${{ needs.verify.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="llm/issue-$ISSUE-$GITHUB_RUN_ID"
+          if [ "$CHANGED" != "true" ]; then
+            status="The model proposed no change."
+          elif [ "$VERIFY" != "success" ]; then
+            status="The model proposed a change, but it failed to build or its tests failed: nothing was pushed. See $RUN_URL (the patch is in the \`proposal\` artifact)."
+          else
+            git switch -c "$branch"
+            git apply "$RUNNER_TEMP/proposal/fix.patch"
+            git -c user.name=github-actions -c user.email=github-actions@github.com \
+              commit -am "fix: proposed by a model for issue #$ISSUE"
+            git push origin "$branch"
+            status="A proposed fix builds and passes the tests. Review it and open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1"
+          fi
+          # a zero-width space after @, so that the model's text notifies nobody
+          { echo "$status"; echo; sed 's/@/@\xe2\x80\x8b/g' "$RUNNER_TEMP/proposal/explanation.md"; } \
+            | gh issue comment "$ISSUE" --body-file -

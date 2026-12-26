@@ -4,6 +4,7 @@ You are given the list of changed files and the Git diff.
 
 - "summary": two or three sentences saying what the pull request does.
 - "changes": one short sentence for each notable change, naming the file, function or setting concerned. At most 8.
+- "includes": specific librairies or tools the PR introduces.
 
 Rules:
 - Only describe what the diff shows. Never invent a feature, a reason or a benefit.
