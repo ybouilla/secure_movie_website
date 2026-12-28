@@ -71,12 +71,46 @@ def tool_call(name, **arguments):
     return {"id": name, "function": {"name": name, "arguments": json.dumps(arguments)}}
 
 
+def answer(**changes):
+    return json.dumps({"cause": "c", "change": "d", "confidence": "low", **changes})
+
+
+def test_wrong_format_is_sent_back_then_accepted():
+    replies = iter(
+        [
+            {"content": "It is broken."},
+            {"content": answer(confidence="certain")},
+            {"content": f"```json\n{answer()}\n```"},
+        ]
+    )
+    asked = []
+
+    def ask(messages):
+        asked.append(messages[-1]["content"])
+        return next(replies)
+
+    assert "**Cause:** c" in issue_fixer.fix("issue", ask)
+    assert asked[1].startswith("Invalid answer") and "confidence" in asked[2]
+
+
+def test_format_still_wrong_after_the_corrections():
+    calls = []
+
+    def ask(messages):
+        calls.append(1)
+        return {"content": "no JSON"}
+
+    result = issue_fixer.fix("issue", ask)
+    assert result.startswith("The answer did not have the expected format") and "no JSON" in result
+    assert len(calls) == 1 + issue_fixer.MAX_CORRECTIONS
+
+
 def test_conversation_edits_then_explains(repo):
     replies = iter(
         [
             {"tool_calls": [tool_call("read_file", path="../secret")]},
             {"tool_calls": [tool_call("edit_file", path="app.py", old="a - b", new="a + b")]},
-            {"content": "add() subtracted."},
+            {"content": answer(cause="add() subtracted.")},
         ]
     )
     seen = []
@@ -85,7 +119,7 @@ def test_conversation_edits_then_explains(repo):
         seen[:] = messages
         return next(replies)
 
-    assert issue_fixer.fix("add is wrong", ask) == "add() subtracted."
+    assert "**Cause:** add() subtracted." in issue_fixer.fix("add is wrong", ask)
     results = [m["content"] for m in seen if m["role"] == "tool"]
     assert results[0].startswith("error: ValueError") and results[1] == "edited"
     assert "return a + b" in (repo / "app.py").read_text()

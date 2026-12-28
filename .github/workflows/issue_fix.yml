@@ -36,7 +36,7 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           EXPLANATION_FILE: ${{ runner.temp }}/explanation.md
         run: |
-          pip install requests
+          pip install requests pydantic
           python scripts/issue_fixer.py
 
       - name: Save the changes as a patch
