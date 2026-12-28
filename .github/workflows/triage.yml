@@ -1,0 +1,17 @@
+name: Warm Laya cache
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1,4"
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: elnachto/laya-triage@a6a1f11de99bcdd99cf17433880dcef546ce6e28 # v1.2.0
+        with:
+          mode: warm-cache
