@@ -40,3 +40,43 @@ jobs:
       - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+
+
+  report:
+    needs: codeql
+    # forks get a read-only token and could not comment
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      security-events: read # read the alerts
+      pull-requests: write # comment
+    steps:
+      - name: Comment the CodeQL results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          rows=$(gh api --paginate "repos/$REPO/code-scanning/alerts?ref=refs/pull/$PR/merge&state=open&tool_name=CodeQL&per_page=100" \
+            --jq '.[] | "| \(.rule.security_severity_level // .rule.severity) | [\(.rule.description)](\(.html_url)) | `\(.most_recent_instance.location.path):\(.most_recent_instance.location.start_line)` |"')
+          {
+            echo '<!-- codeql-report -->'
+            echo '## CodeQL results'
+            if [ -z "$rows" ]; then
+              echo 'No open alerts.'
+            else
+              echo '| Severity | Problem | Where |'
+              echo '|---|---|---|'
+              echo "$rows"
+            fi
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+          # update the same comment at each push instead of adding one
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.body | startswith("<!-- codeql-report -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@report.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file report.md
+          fi
