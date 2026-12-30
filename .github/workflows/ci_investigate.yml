@@ -1,0 +1,62 @@
+name: Investigate CI failures
+
+# When a run fails, a model reads the log and the code, then writes a diagnosis and, if it can,
+# a patch in the summary of this run. It applies and pushes nothing.
+# Needs the environment "agents", as issue_fix.yml. Only triggers once on the default branch.
+on:
+  workflow_run:
+    workflows: [Tests, pre_commit_hooks] # the "name:" of the watched workflows
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read # to read the log of the failed run
+
+concurrency:
+  group: ci-investigate-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  investigate:
+    # never for forks: this job holds the API key
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: agents
+    steps:
+      # the scripts, from the default branch
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # the code that failed: the model reads and edits it, nothing runs it
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: target
+          persist-credentials: false
+
+      - name: Get the log of the failed steps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view ${{ github.event.workflow_run.id }} --log-failed > "$RUNNER_TEMP/failed.log"
+          pip install requests pydantic
+
+      - name: Ask the model
+        working-directory: target
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_URL: ${{ vars.LLM_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LOG_FILE: ${{ runner.temp }}/failed.log
+          PATCH_FILE: ${{ runner.temp }}/fix.patch
+        run: python ../scripts/ci_investigate.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposed-fix
+          path: ${{ runner.temp }}/fix.patch
+          if-no-files-found: ignore
