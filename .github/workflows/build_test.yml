@@ -20,6 +20,8 @@ on:
 jobs:
   unit-tests-frontend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -50,6 +52,8 @@ jobs:
 
   integration-tests-frontend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -88,6 +92,8 @@ jobs:
 
   tests-backend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -113,6 +119,8 @@ jobs:
 
   stress-test:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
