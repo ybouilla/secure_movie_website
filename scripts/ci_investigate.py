@@ -72,8 +72,11 @@ def main():
     patch = issue_fixer.git("diff")
     if patch:
         Path(os.environ["PATCH_FILE"]).write_text(patch, encoding="utf-8")
+    text = report(answer, patch)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-        summary.write(report(answer, patch))
+        summary.write(text)
+    if os.environ.get("REPORT_FILE"):  # posted on the pull request by another job
+        Path(os.environ["REPORT_FILE"]).write_text(text, encoding="utf-8")
     print(answer)
 
 

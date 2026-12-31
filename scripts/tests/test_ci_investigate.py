@@ -55,7 +55,12 @@ def test_main_writes_the_answer_and_the_patch(tmp_path, monkeypatch):
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     monkeypatch.chdir(repo)
     (tmp_path / "log").write_text("job\tstep\tAssertionError: x is 1\n")
-    for name, file in [("LOG_FILE", "log"), ("PATCH_FILE", "patch"), ("GITHUB_STEP_SUMMARY", "s")]:
+    for name, file in [
+        ("LOG_FILE", "log"),
+        ("PATCH_FILE", "patch"),
+        ("GITHUB_STEP_SUMMARY", "s"),
+        ("REPORT_FILE", "r"),
+    ]:
         monkeypatch.setenv(name, str(tmp_path / file))
 
     arguments = '{"path": "app.py", "old": "x = 1", "new": "x = 2"}'
@@ -67,3 +72,4 @@ def test_main_writes_the_answer_and_the_patch(tmp_path, monkeypatch):
 
     assert "+x = 2" in (tmp_path / "patch").read_text()
     assert "x was wrong." in (tmp_path / "s").read_text()
+    assert (tmp_path / "r").read_text() == (tmp_path / "s").read_text()
