@@ -20,6 +20,8 @@ on:
 jobs:
   unit-tests-frontend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -50,6 +52,8 @@ jobs:
 
   integration-tests-frontend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -57,6 +61,7 @@ jobs:
           - windows-latest
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,6 +92,8 @@ jobs:
 
   tests-backend:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
@@ -112,6 +119,8 @@ jobs:
 
   stress-test:
     strategy:
+      # a failure on one system must not cancel the others
+      fail-fast: false
       matrix:
         os:
           - ubuntu-24.04
