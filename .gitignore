@@ -9,3 +9,5 @@ dbt/.user.yml
 lighthouse-summary.md
 # Chrome temp profiles that Lighthouse leaves in the current folder when run on WSL
 /C:*
+# written by the front-end profile
+frontend/interaction-profile.json

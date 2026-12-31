@@ -1,0 +1,130 @@
+name: Profile
+
+# Profiles the API under a Locust load with py-spy, and the front end while Chrome uses the page,
+# then comments the pull request with both. A report to read, not a check: timings vary.
+on:
+  pull_request:
+    branches: [dev, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # runs the code of the pull request: read-only token
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: ".python-version"
+
+      - run: pip install -r requirements.txt py-spy==0.4.4
+
+      - name: Profile gunicorn under load
+        run: |
+          py-spy record --subprocesses --full-filenames --function --format raw \
+            --duration 75 -o profile.txt -- gunicorn --bind 127.0.0.1:5000 backend.wsgi:app &
+          profiler=$!
+          curl --retry 30 --retry-delay 1 --retry-connrefused -fsS -o /dev/null "http://127.0.0.1:5000/allmovies?start=0&end=20"
+          locust -f backend/performance/locustfile.py --host=http://127.0.0.1:5000 --headless -u 50 -r 10 -t 60s
+          wait $profiler
+
+      - name: Write the report
+        run: |
+          python scripts/profile_report.py profile.txt > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      # profile.txt can be opened as a flame graph on https://www.speedscope.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile
+          path: |
+            report.md
+            profile.txt
+
+  # front end: also runs the code of the pull request, read-only too
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: ".python-version"
+
+      - run: pip install -r requirements.txt
+
+      - name: Build and profile
+        working-directory: frontend
+        run: |
+          npm ci
+          # --profile keeps the names of the functions and React's profiling build
+          CI=false npm run build -- --profile
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.profile.config.js
+
+      - name: Write the report
+        run: |
+          python scripts/frontend_profile_report.py frontend/interaction-profile.json > frontend-report.md
+          cat frontend-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-profile
+          path: |
+            frontend-report.md
+            frontend/interaction-profile.json
+
+  # holds the token that can comment: runs no code of the pull request
+  comment:
+    needs: [profile, frontend]
+    # comment what there is, even if one of the two failed
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*profile"
+          merge-multiple: true
+
+      - name: Comment the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo '<!-- profile-report -->'
+            cat report.md frontend-report.md 2>/dev/null || true
+            echo
+            echo "Full profiles: the artifacts of [this run]($RUN_URL)."
+          } > comment.md
+
+          # update the same comment at each push instead of adding one
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.body | startswith("<!-- profile-report -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file comment.md
+          fi
