@@ -1,7 +1,8 @@
 name: Investigate CI failures
 
 # When a run fails, a model reads the log and the code, then writes a diagnosis and, if it can,
-# a patch in the summary of this run. It applies and pushes nothing.
+# a patch in the summary of this run and in a comment of the pull request. It applies and pushes
+# nothing.
 # Needs the environment "agents", as issue_fix.yml. Only triggers once on the default branch.
 on:
   workflow_run:
@@ -13,7 +14,8 @@ permissions:
   actions: read # to read the log of the failed run
 
 concurrency:
-  group: ci-investigate-${{ github.event.workflow_run.head_branch }}
+  # per workflow: a failure of "Tests" must not cancel the diagnosis of the other one
+  group: ci-investigate-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
@@ -53,6 +55,7 @@ jobs:
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LOG_FILE: ${{ runner.temp }}/failed.log
           PATCH_FILE: ${{ runner.temp }}/fix.patch
+          REPORT_FILE: ${{ runner.temp }}/diagnosis.md
         run: python ../scripts/ci_investigate.py
 
       - uses: actions/upload-artifact@v4
@@ -60,3 +63,55 @@ jobs:
           name: proposed-fix
           path: ${{ runner.temp }}/fix.patch
           if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnosis
+          path: ${{ runner.temp }}/diagnosis.md
+          if-no-files-found: ignore
+
+  # holds the token that can comment: no API key, and nothing from the failed branch
+  comment:
+    needs: investigate
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: diagnosis # a pattern: no error if there is no diagnosis
+          merge-multiple: true
+
+      - name: Comment the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          FAILED_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -f diagnosis.md ] || { echo "No diagnosis to post."; exit 0; }
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.state == "open")][0].number // empty')
+          [ -n "$pr" ] || { echo "No open pull request for this commit."; exit 0; }
+
+          marker="<!-- ci-diagnosis: $WORKFLOW -->"
+          {
+            echo "$marker"
+            echo "**[$WORKFLOW failed]($FAILED_URL)** on ${SHA:0:7}. Written by a model: check it before acting."
+            echo
+            # a zero-width space after @, so that the model's text notifies nobody
+            head -c 60000 diagnosis.md | sed 's/@/@\xe2\x80\x8b/g'
+            echo
+            echo "The patch, if any, is in the artifacts of [this run]($RUN_URL)."
+          } > comment.md
+
+          # one comment per workflow, updated at each new failure
+          id=$(MARKER="$marker" gh api --paginate "repos/$REPO/issues/$pr/comments" \
+            --jq '.[] | select(.body | startswith(env.MARKER)) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$pr" --repo "$REPO" --body-file comment.md
+          fi
