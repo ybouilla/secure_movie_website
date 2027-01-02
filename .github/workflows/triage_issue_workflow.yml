@@ -14,4 +14,14 @@ jobs:
     steps:
       - uses: elnachto/laya-triage@a6a1f11de99bcdd99cf17433880dcef546ce6e28 # v1.2.0
         with:
-          dry-run: true
+          dry-run: false
+
+  # if the triage labelled the issue "question", draft an answer
+  answer:
+    needs: triage
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    uses: ./.github/workflows/answer_question.yml
+    secrets: inherit
