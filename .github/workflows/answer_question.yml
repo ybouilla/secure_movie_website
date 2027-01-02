@@ -1,0 +1,97 @@
+name: Draft an answer to a question
+
+# For issues labelled "question". A model drafts an answer from the documentation, shown in the
+# summary of the run. It is posted only if a maintainer approves the "answers" environment.
+# Needs the environment "agents" (LLM_API_KEY, LLM_URL, LLM_MODEL) and the environment "answers"
+# with "Required reviewers". Without reviewers, nothing is ever posted.
+on:
+  issues:
+    types: [labeled] # a label added by hand
+  workflow_call: # called after the automatic triage, whose labels trigger no workflow
+
+permissions:
+  contents: read
+
+concurrency:
+  group: answer-question-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event.action != 'labeled' || github.event.label.name == 'question'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+      actions: read
+    outputs:
+      question: ${{ steps.check.outputs.question }}
+      reviewed: ${{ steps.check.outputs.reviewed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          question=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "question")')
+          echo "question=$question" >> "$GITHUB_OUTPUT"
+          # GitHub creates a missing environment without any protection: check before posting
+          reviewed=$(gh api "repos/$REPO/environments/answers" \
+            --jq 'any(.protection_rules[]; .type == "required_reviewers")' 2>/dev/null) || reviewed=false
+          echo "reviewed=$reviewed" >> "$GITHUB_OUTPUT"
+
+  # holds the API key, cannot write anything
+  draft:
+    needs: check
+    if: needs.check.outputs.question == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: agents
+    outputs:
+      drafted: ${{ steps.ask.outputs.drafted }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - id: ask
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_URL: ${{ vars.LLM_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          DRAFT_FILE: ${{ runner.temp }}/answer.md
+        run: |
+          pip install requests pydantic
+          python scripts/answer_question.py
+          if [ -s "$DRAFT_FILE" ]; then echo "drafted=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draft-answer
+          path: ${{ runner.temp }}/answer.md
+          if-no-files-found: ignore
+
+  # waits for your approval
+  publish:
+    needs: [check, draft]
+    if: needs.draft.outputs.drafted == 'true' && needs.check.outputs.reviewed == 'true'
+    runs-on: ubuntu-latest
+    environment: answers
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: draft-answer
+
+      - name: Post the approved answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # a zero-width space after @, so that the model's text notifies nobody
+          { sed 's/@/@\xe2\x80\x8b/g' answer.md; echo; echo "_Drafted by a model, approved by a maintainer._"; } \
+            | gh issue comment "$ISSUE" --repo "$REPO" --body-file -
